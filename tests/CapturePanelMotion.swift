@@ -220,7 +220,7 @@ struct CapturePanelMotion {
         let name = item.name + "-" + String(format: "%03dms", Int((elapsed * 1000).rounded())) + ".png"
         // Setup and the first check have no selected time; every other state shows the cursor.
         let expectCursor = item.to.state != .noRoute && (!item.to.isChecking || item.to.checkingKeepsEvidence)
-        try save(view, to: directory.appendingPathComponent(name), width: 360, height: 401,
+        try save(view, to: directory.appendingPathComponent(name), width: 360, height: PanelLayout.height,
                  expectCursor: item.path == .open || item.path == .close ? nil : expectCursor)
         records.append(["file": reduced ? "reduce-motion/" + name : name,
                         "section": String(item.name.split(separator: "-")[0]), "timeSeconds": elapsed,

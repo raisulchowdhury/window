@@ -8,8 +8,8 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "3"
 targets:
   WindowCore:
     type: framework.static
@@ -49,6 +49,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WindowAppGroup: $(DEVELOPMENT_TEAM).window.shared
+        NSLocationUsageDescription: Window uses your location once, when you ask, to fill in a place on your route.
+        NSLocationWhenInUseUsageDescription: Window uses your location once, when you ask, to fill in a place on your route.
         CFBundleURLTypes:
           - CFBundleURLName: $(WINDOW_BUNDLE_PREFIX).panel
             CFBundleURLSchemes:

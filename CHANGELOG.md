@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0 (2026-11-30)
+
+A clearer panel, and your current location in one click.
+
+### Changed
+
+- The panel leads with one answer: the time to leave, large, with when you'll arrive under it. Below it, one line shows when to wrap up and how much time you have to spare.
+- The header says what is happening in plain words: CHECKED 17:20, REMINDING YOU, ALERTS OFF, TIME PASSED.
+- The ruler shows times under its ticks and marks now, and the drive time sits above the departure you are looking at.
+- Buttons say what they do: CHECK DRIVE TIMES, REMIND ME, I'M LEAVING, 5 MIN LATER, EARLIER 17:10. Edit is a pencil button next to settings.
+- The panel is shorter.
+
+### Added
+
+- Use current location: in the route editor, one click fills From or To with where your Mac is. Window asks for location permission the first time and uses your location only when you click.
+- Search results that cover a whole area, like a city, say so, because drive times use the area's center.
+
 ## 1.0.1 (2026-11-28)
 
 Fixes for alerts that didn't arrive and a menu bar title that could disappear.

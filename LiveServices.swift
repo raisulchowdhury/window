@@ -195,3 +195,87 @@ enum AlertAuthorization: String { case unknown, allowed, denied, unavailable }
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) { completionHandler([.banner, .sound, .list]) }
 }
+
+// MARK: - Current location: one click fills a route place with where the Mac is
+
+/// Finds where the Mac is, once, and names it at street level so a route can start
+/// (or end) here without typing. Asks for permission only when the person presses
+/// "Use current location"; nothing runs in the background.
+@MainActor final class CurrentPlaceLocator: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
+    @Published var busy = false
+    @Published var error: String?
+    private let manager = CLLocationManager()
+    private var pending: ((SavedPlace) -> Void)?
+    private var deadline: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    }
+
+    var denied: Bool {
+        let status = manager.authorizationStatus
+        return status == .denied || status == .restricted
+    }
+
+    func locate(_ found: @escaping (SavedPlace) -> Void) {
+        error = nil
+        guard !denied else { error = Self.deniedCopy; return }
+        pending = found; busy = true
+        deadline?.cancel()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+            guard let self, self.busy else { return }
+            self.finish(error: "Couldn't find your location. Type the address instead.")
+        }
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        else { manager.requestLocation() }
+    }
+
+    func cancel() { pending = nil; busy = false; deadline?.cancel(); deadline = nil }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard busy else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined: break
+        case .denied, .restricted: finish(error: Self.deniedCopy)
+        default: manager.requestLocation()
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if (error as? CLError)?.code == .locationUnknown { return }
+        finish(error: denied ? Self.deniedCopy : "Couldn't find your location. Type the address instead.")
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard busy, let location = locations.last else { return }
+        Task { @MainActor in await self.name(location) }
+    }
+
+    private func name(_ location: CLLocation) async {
+        // Wi-Fi positioning can be coarse; name the spot by street, never by city alone.
+        var name = "Current location"
+        var address = String(format: "%.5f, %.5f", location.coordinate.latitude, location.coordinate.longitude)
+        if let request = MKReverseGeocodingRequest(location: location),
+           let item = try? await request.mapItems.first {
+            if let short = item.address?.shortAddress, !short.isEmpty { name = short }
+            else if let itemName = item.name, !itemName.isEmpty { name = itemName }
+            if let full = item.address?.fullAddress, !full.isEmpty { address = full }
+        }
+        let place = SavedPlace(name: name, address: address,
+                               latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        guard busy, place.valid else { return }
+        let found = pending
+        finish(error: nil)
+        found?(place)
+    }
+
+    private func finish(error: String?) {
+        busy = false; pending = nil; deadline?.cancel(); deadline = nil
+        self.error = error
+    }
+
+    static let deniedCopy = "Location is off for Window. Turn it on in System Settings → Privacy & Security → Location Services, or type the address."
+}

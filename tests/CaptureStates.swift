@@ -20,7 +20,7 @@ struct CaptureStates {
                 throw NSError(domain: "CaptureStates", code: 1,
                               userInfo: [NSLocalizedDescriptionKey: "ImageRenderer failed for \(name)"])
             }
-            guard image.width == 720 && image.height == 802 else {
+            guard image.width == 720 && image.height == Int(PanelLayout.height * 2) else {
                 throw NSError(domain: "CaptureStates", code: 2,
                               userInfo: [NSLocalizedDescriptionKey: "Wrong dimensions for \(name): \(image.width) × \(image.height)"])
             }

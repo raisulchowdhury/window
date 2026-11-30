@@ -136,7 +136,7 @@ struct PanelView: View {
         if let index = motionFrame?.hoveredIndex ?? hoveredIndex, canScrub, !scrub.isDragging, let model,
            let offset = model.offset(forSampleAt: index) { return model.headerText(offset: offset, parked: true) }
         guard preview, canScrub, let model, let selectedIndex,
-              let offset = model.offset(forSampleAt: selectedIndex) else { return content.headerRight }
+              let offset = model.offset(forSampleAt: selectedIndex) else { return content.panelHeaderRight }
         return model.headerText(offset: offset, parked: true)
     }
     private var revision: Revision { Revision(snapshot) }
@@ -157,10 +157,10 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in panelRow(row, index: index) }
+            readingView
             footer
         }
-        .frame(width: 360, height: 401)
+        .frame(width: 360, height: PanelLayout.height)
         .background(Ink.base)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .circular))
         .overlay { RoundedRectangle(cornerRadius: 18, style: .circular).strokeBorder(.white.opacity(0.09), lineWidth: 1).allowsHitTesting(false) }
@@ -370,9 +370,9 @@ struct PanelView: View {
     }
 
     private func mono(_ text: String, lit: Bool = false, intrinsic: Bool = true, truncation: Text.TruncationMode = .tail,
-                      from old: String? = nil, duration: Double = PanelMotion.word, delay: Double = 0, animate: Bool = false, numeric: Bool = false) -> some View {
+                      from old: String? = nil, duration: Double = PanelMotion.word, delay: Double = 0, animate: Bool = false, numeric: Bool = false, color: Color? = nil) -> some View {
         sampledText(text, from: old, duration: duration, delay: delay, height: 12, numeric: numeric, animate: animate).font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(0.4)
-            .foregroundStyle(lit ? Ink.text : labelInk).lineLimit(1).truncationMode(truncation)
+            .foregroundStyle(color ?? (lit ? Ink.text : labelInk)).lineLimit(1).truncationMode(truncation)
             .fixedSize(horizontal: intrinsic, vertical: false)
     }
     @ViewBuilder private func sampledText(_ text: String, from old: String?, duration: Double,
@@ -450,7 +450,7 @@ struct PanelView: View {
             let bars: [RulerModel.SampleBar] = model.bars(offset: offset)
             hoveredIndex = bars.first { bar in
                 let nearX = abs(bar.x - x) <= 6.0
-                let nearY = y >= 77.0 - bar.height && y <= 85.0
+                let nearY = y >= RulerBase.y - 8 - bar.height && y <= 85.0
                 return nearX && nearY
             }?.index
         }
@@ -465,9 +465,22 @@ struct PanelView: View {
         ZStack(alignment: .top) {
             if let frame = motionFrame { rulerDrawing(frame.scene) }
             else { animatedRuler }
+            driveLabel
             headerLabels
         }
         .help(canScrub ? "\(content.routeTitle)\nDrag to compare departures. Taller bars mean longer drives." : content.routeTitle)
+    }
+    /// Names the chosen bar's drive time so the ruler reads as drive times, not decoration.
+    @ViewBuilder private var driveLabel: some View {
+        if !preview, !scrub.isDragging, hoveredIndex == nil, showCursor, !content.isChecking || content.checkingKeepsEvidence, !content.bars.allSatisfy(\.dim),
+           let bar = content.bars.min(by: { abs($0.x - 180) < abs($1.x - 180) }), abs(bar.x - 180) < 1,
+           let model = content.scrubModel, model.samples.indices.contains(bar.index) {
+            Text("\(model.samples[bar.index].displayDrivingMinutes) MIN")
+                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.3)
+                .foregroundStyle(bar.dim ? dimInk : Ink.text).fixedSize()
+                .position(x: RulerBase.y - bar.height - 8 < 34 ? 206 : 180, y: max(RulerBase.y - bar.height - 8, RulerBase.y - bar.height + 6 - (RulerBase.y - bar.height - 8 < 34 ? 0 : 14)))
+                .accessibilityHidden(true).allowsHitTesting(false)
+        }
     }
     private var animatedRuler: some View {
         AnimatedRuler(snapshot: snapshot, motion: motion, contrast: contrast,
@@ -484,13 +497,23 @@ struct PanelView: View {
                 }
             }.clipped()
             Spacer(minLength: 0)
-            mono(headerText, lit: motionFrame?.hoveredIndex == nil && hoveredIndex == nil && (preview || content.headerLit), intrinsic: false,
-                 from: effectiveCause == .scrubStep || effectiveCause == .park ? nil : motionFrame?.previous?.headerRight,
-                 duration: PanelMotion.roll, delay: captureDelay, animate: headerAnimation != nil,
-                 numeric: content.state == .checking)
-                .frame(width: 162, alignment: .trailing).clipped()
+            HStack(spacing: 6) {
+                mono(headerText, lit: motionFrame?.hoveredIndex == nil && hoveredIndex == nil && (preview || content.headerLit), intrinsic: false,
+                     from: effectiveCause == .scrubStep || effectiveCause == .park ? nil : motionFrame?.previous?.panelHeaderRight,
+                     duration: PanelMotion.roll, delay: captureDelay, animate: headerAnimation != nil,
+                     numeric: content.state == .checking,
+                     color: headerNews && content.panelHeaderTone == .orange ? Ink.orange : headerNews && content.panelHeaderTone == .green ? Ink.text : nil)
+                if headerNews && content.panelHeaderTone == .green {
+                    Circle().fill(Ink.green).frame(width: 7, height: 7)
+                } else if headerNews && content.panelHeaderTone == .orange && content.state == .watching && content.alertsOff {
+                    Circle().strokeBorder(Ink.orange, lineWidth: 1.5).frame(width: 8, height: 8)
+                }
+            }
+            .frame(width: 162, alignment: .trailing).clipped()
         }.frame(height: longRoute.count == 2 ? 24 : 12, alignment: .top).padding(.horizontal, 12).offset(y: 12)
     }
+    /// The header shows the state's news, not a scrub offset or hover readout.
+    private var headerNews: Bool { headerText == content.panelHeaderRight && content.feedbackLabel == nil }
     private var headerAnimation: Animation? {
         if effectiveCause == .scrubStep || effectiveCause == .park || hoveredIndex != nil || effectiveCause == .clockTick || effectiveCause == .opened { return nil }
         return content.state == .checking ? PanelMotion.rollAnimation(reduced: reduceMotion) : PanelMotion.uiAnimation
@@ -505,6 +528,49 @@ struct PanelView: View {
     }
     private var showCursor: Bool {
         snapshot.state != .noRoute && (!snapshot.isChecking || snapshot.checkingKeepsEvidence)
+    }
+
+    // MARK: Reading (direction A)
+    private var reading: PanelReading {
+        content.reading(previewIndex: preview && canScrub ? selectedIndex : nil)
+    }
+    private func ink(_ tone: PanelReading.Tone) -> Color {
+        switch tone { case .plain: labelInk; case .lit: Ink.text; case .orange: Ink.orange; case .green: Ink.green }
+    }
+    private var readingView: some View {
+        let r = reading
+        let animate = !preview && effectiveCause != .opened && effectiveCause != .clockTick
+        return ZStack(alignment: .topLeading) {
+            HStack(spacing: 6) {
+                mono(r.caption)
+                Spacer(minLength: 0)
+                mono(r.status, color: ink(r.statusTone))
+                if r.statusDot { Circle().fill(r.statusTone == .green ? Ink.green : Ink.orange).frame(width: 7, height: 7) }
+            }.frame(height: 12).offset(y: 15)
+            sampledText(r.hero, from: nil, duration: PanelMotion.roll, delay: captureDelay, height: 56,
+                        numeric: true, animate: animate)
+                .font(.system(size: r.hero.contains("–") && r.hero.count > 6 ? 36 : 52, weight: .light)).monospacedDigit().tracking(r.hero.count > 6 ? -0.8 : -1.4)
+                .foregroundStyle(r.heroDim ? dimInk : Ink.text)
+                .frame(height: 56, alignment: .leading).offset(y: 37)
+                .animation(preview ? nil : PanelMotion.dimAnimation, value: r.heroDim)
+            (Text(r.lead).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55))
+             + Text(r.value).foregroundStyle(r.valueTone == .orange ? Ink.orange : r.heroDim ? dimInk : Ink.text)
+             + Text(r.tail).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55)))
+                .font(.system(size: 15, weight: .regular)).tracking(-0.1).monospacedDigit()
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .frame(width: 336, alignment: .leading).offset(y: 101)
+            HStack(spacing: 6) {
+                mono(r.subLeft)
+                Spacer(minLength: 0)
+                mono(r.subRight, color: ink(r.subRightTone))
+            }.frame(height: 12).offset(y: PanelLayout.readingHeight - 27)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: 360, height: PanelLayout.readingHeight, alignment: .topLeading)
+        .background(Ink.base)
+        .overlay(alignment: .top) { hairline.frame(height: 1).allowsHitTesting(false) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(r.spoken)
     }
 
     private func panelRow(_ row: RulerModel.Row, index: Int) -> some View {
@@ -572,8 +638,8 @@ struct PanelView: View {
 
     private var editButton: some View {
         Button { action(.editJourney) } label: {
-            Text("EDIT").font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Ink.text).padding(.horizontal, 10).frame(height: 36).contentShape(Capsule())
+            Image(systemName: "pencil").font(.system(size: 16, weight: .regular)).foregroundStyle(Color(hex: 0xD1D1D6))
+                .frame(width: 36, height: 36).contentShape(Circle())
         }
         .buttonStyle(PanelButtonStyle())
         .accessibilityLabel("Edit journey")
@@ -592,17 +658,20 @@ struct PanelView: View {
             Spacer(minLength: 0)
             if let earlier = earlierOffer {
                 earlierButton(earlier)
-            } else if let symbol = circleSymbol {
+            } else if let symbol = circleSymbol, !((symbol == "plus" && content.circleDisabled) || (symbol == "scope" && !preview)) {
                 circle(symbol, label: symbol == "scope" ? "Back to suggestion" : symbol == "plus" ? "Five more minutes" : "Check again",
                        disabled: symbol == "scope" ? !preview : content.circleDisabled,
                        action: symbol == "scope" ? .scope : symbol == "plus" ? .delay : .refresh, focus: .circle)
                     .transition(.opacity.animation(PanelMotion.uiAnimation))
             }
             Button(action: activatePrimary) {
-                sampledText(capsule, from: capturedOldCapsule, duration: PanelMotion.ui, delay: captureDelay)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced)).tracking(0.55)
-                    .foregroundStyle(capsuleDisabled ? dimInk : Ink.text)
-                    .frame(width: capsuleWidth, height: 36).contentShape(Capsule())
+                HStack(spacing: 8) {
+                    if !capsuleDisabled && !content.capsuleGreen { Circle().fill(Ink.orange).frame(width: 6, height: 6) }
+                    sampledText(content.panelCapsule(for: capsule), from: capturedOldCapsule.map(content.panelCapsule(for:)), duration: PanelMotion.ui, delay: captureDelay)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced)).tracking(0.55)
+                        .foregroundStyle(capsuleDisabled ? dimInk : Ink.text)
+                }
+                .frame(width: capsuleWidth, height: 36).contentShape(Capsule())
             }
             .buttonStyle(PanelButtonStyle(prominent: true, green: content.capsuleGreen, pressed: motionFrame?.pressed == true, greenFraction: capturedGreenFraction, hovered: motionFrame?.hoveredControl == "capsule", onPress: capturePrimary, onRelease: releaseCapturedAction))
             .animation(reduceMotion ? nil : PanelMotion.morphAnimation, value: capsule)
@@ -611,7 +680,7 @@ struct PanelView: View {
         }
         .animation(reduceMotion ? nil : PanelMotion.morphAnimation, value: capsule)
         .animation(reduceMotion ? nil : PanelMotion.uiAnimation, value: circleSymbol)
-        .padding(.horizontal, 12).frame(height: 60).background(Ink.row)
+        .padding(.horizontal, 12).frame(height: 60).background(Ink.base)
         .overlay(alignment: .top) { hairline.frame(height: 1).allowsHitTesting(false) }
     }
     /// The earliest departure that fits, offered beside the suggestion. One press parks the
@@ -624,7 +693,7 @@ struct PanelView: View {
     }
     private func earlierButton(_ offer: (index: Int, label: String)) -> some View {
         Button { pointerInput = false; send(.park(offer.index)) } label: {
-            Text("← \(offer.label)").font(.system(size: 11, weight: .medium, design: .monospaced)).tracking(0.55)
+            Text("EARLIER \(offer.label)").font(.system(size: 11, weight: .medium, design: .monospaced)).tracking(0.55)
                 .foregroundStyle(Color(hex: 0xD1D1D6)).padding(.horizontal, 12)
                 .frame(height: 36).contentShape(Capsule())
         }
@@ -650,9 +719,10 @@ struct PanelView: View {
         guard !reduceMotion, let old = capturedOldCapsule else { return width }
         return measuredCapsule(old) + (width - measuredCapsule(old)) * captureProgress(PanelMotion.morph, delay: captureDelay)
     }
-    private func measuredCapsule(_ text: String) -> CGFloat {
+    private func measuredCapsule(_ key: String) -> CGFloat {
+        let text = content.panelCapsule(for: key)
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
-        return ceil((text as NSString).size(withAttributes: [.font: font, .kern: 0.55]).width) + 28
+        return ceil((text as NSString).size(withAttributes: [.font: font, .kern: 0.55]).width) + 32 + 14
     }
     private var circleSymbol: String? {
         if !canScrub || snapshot.state == .watching { return content.circleSymbol }
@@ -661,7 +731,7 @@ struct PanelView: View {
     private func circle(_ symbol: String, label: String, hint: String? = nil, disabled: Bool, action buttonAction: Action, focus target: Focus) -> some View {
         Button { if buttonAction == .scope { send(.home) } else { action(buttonAction) } } label: {
             if symbol == "plus" {
-                Text("+5 MIN").font(.system(size: 11, weight: .medium, design: .monospaced))
+                Text("5 MIN LATER").font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Color(hex: 0xD1D1D6)).padding(.horizontal, 10)
                     .frame(height: 36).contentShape(Capsule())
             } else {
@@ -691,6 +761,9 @@ struct PanelView: View {
     }
 
 }
+
+/// Ticks and bars stand on this line; time labels sit in the 14 pt below it.
+enum RulerBase { static let y: Double = 71 }
 
 private final class RulerDriver: ObservableObject {
     @Published var scene: RulerScene?
@@ -780,22 +853,36 @@ private struct RulerDrawing: View {
         let edge = 180 + (scene.band.position - scene.ruler.position) * pointsPerMinute
         let span = min(180, edge), width = showBand ? abs(edge - 180) : 0
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Ink.orange.opacity(0.34)).frame(width: width, height: 45).offset(x: span, y: 40)
+            Rectangle().fill(Ink.orange.opacity(0.34)).frame(width: width, height: RulerBase.y - 40).offset(x: span, y: 40)
             ticks(anchor: anchor, orange: false).offset(x: shift - 200)
             ticks(anchor: anchor, orange: true).offset(x: shift - 200)
                 .mask(alignment: .topLeading) { Rectangle().frame(width: width, height: 85).offset(x: span) }
             ForEach(scene.retiringBars) { bar in sampleBar(bar) }
             ForEach(scene.bars) { bar in sampleBar(bar) }
+            if let nowX, showCursor {
+                Rectangle().fill(Ink.text.opacity(0.55)).frame(width: 1, height: 29).offset(x: nowX - 0.5, y: RulerBase.y - 29)
+            }
             if showCursor { Rectangle().fill(Ink.orange).frame(width: 2, height: 31).offset(x: 179) }
         }.frame(width: 360, height: 85, alignment: .topLeading).clipped()
+        // Labels and ticks fade out at the edges instead of being cut mid-word.
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.045), .init(color: .black, location: 0.13),
+                                     .init(color: .black, location: 0.87), .init(color: .clear, location: 0.955), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
     }
     private func sampleBar(_ bar: BarMotion) -> some View {
         Rectangle().fill(Ink.text.opacity(bar.opacity)).frame(width: 2, height: max(0, bar.height))
-            .offset(x: 179 + (bar.departure.timeIntervalSinceReferenceDate / 60 - scene.ruler.position) * pointsPerMinute, y: 85 - max(0, bar.height))
+            .offset(x: 179 + (bar.departure.timeIntervalSinceReferenceDate / 60 - scene.ruler.position) * pointsPerMinute, y: RulerBase.y - max(0, bar.height))
+    }
+    /// Now, as a thin white tick, while it falls on the visible ruler.
+    private var nowX: Double? {
+        guard snapshot.state != .noRoute, snapshot.state != .stale, snapshot.state != .paused else { return nil }
+        let x = 180 + (snapshot.now.timeIntervalSinceReferenceDate / 60 - scene.ruler.position) * pointsPerMinute
+        return x > 14 && x < 346 && abs(x - 180) > 3 ? x : nil
     }
     private func ticks(anchor: Date, orange: Bool) -> some View {
         TickStrip(anchor: anchor, limits: snapshot.limits, calendar: snapshot.calendar,
-                       allDim: snapshot.state == .noRoute, orange: orange, contrast: contrast, limitDates: [snapshot.limits.earliest, snapshot.limits.latest]).equatable()
+                       allDim: snapshot.state == .noRoute, orange: orange, contrast: contrast, limitDates: [snapshot.limits.earliest, snapshot.limits.latest],
+                       now: snapshot.state == .noRoute || snapshot.state == .stale || snapshot.state == .paused ? nil : snapshot.now).equatable()
     }
 }
 
@@ -803,6 +890,7 @@ private struct TickStrip: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.anchor == rhs.anchor && lhs.limitDates == rhs.limitDates && lhs.calendar == rhs.calendar
             && lhs.allDim == rhs.allDim && lhs.orange == rhs.orange && lhs.contrast == rhs.contrast
+            && lhs.nowMinute == rhs.nowMinute
     }
     let anchor: Date
     let limits: WatchLimits
@@ -811,12 +899,32 @@ private struct TickStrip: View, Equatable {
     let orange: Bool
     let contrast: ColorSchemeContrast
     let limitDates: [Date]
+    var now: Date? = nil
+    var nowMinute: Int? { now.map { Int($0.timeIntervalSinceReferenceDate / 60) } }
     var body: some View {
         Canvas { context, _ in
-            for tick in RulerModel.ticks(center: anchor, limits: limits, calendar: calendar, allDim: allDim, overscan: 200) {
+            let ticks = RulerModel.ticks(center: anchor, limits: limits, calendar: calendar, allDim: allDim, overscan: 200)
+            let mono = Font.system(size: 9, weight: .medium, design: .monospaced)
+            // Now sits where its tick would; the time labels step aside for its word.
+            let nowX = now.flatMap { now -> Double? in
+                guard let a = ticks.first, let b = ticks.dropFirst().first, b.date != a.date else { return nil }
+                let perMinute = (b.x - a.x) / (b.date.timeIntervalSince(a.date) / 60)
+                return a.x + now.timeIntervalSince(a.date) / 60 * perMinute
+            }
+            for tick in ticks {
                 let ink = orange ? Ink.orange : contrast == .increased ? Color(hex: tick.isMajor ? 0xA1A1A7 : 0x85858B) : Color(hex: tick.isMajor ? 0x828288 : 0x68686E)
                 let opacity = orange ? (tick.isMajor ? 1.0 : 0.7) : tick.dim ? 0.35 : 1
-                context.fill(Path(CGRect(x: tick.x + 199.5, y: 85 - tick.height, width: 1, height: tick.height)), with: .color(ink.opacity(opacity)))
+                let height = tick.isMajor ? 14.0 : 8.0
+                context.fill(Path(CGRect(x: tick.x + 199.5, y: RulerBase.y - height, width: 1, height: height)), with: .color(ink.opacity(opacity)))
+                if tick.isMajor, !orange, !allDim, nowX.map({ abs($0 - tick.x) >= 30 }) ?? true {
+                    context.draw(Text(RulerModel.time(tick.date, calendar: calendar)).font(mono).tracking(0.3)
+                                    .foregroundColor(Color(hex: 0x8E8E93).opacity(tick.dim ? 0.5 : 1)),
+                                 at: CGPoint(x: tick.x + 200, y: RulerBase.y + 8), anchor: .center)
+                }
+            }
+            if let nowX, !orange {
+                context.draw(Text("NOW").font(mono).tracking(0.3).foregroundColor(Ink.text),
+                             at: CGPoint(x: nowX + 200, y: RulerBase.y + 8), anchor: .center)
             }
         }.frame(width: 760, height: 85)
     }

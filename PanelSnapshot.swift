@@ -293,3 +293,167 @@ extension RulerModel {
         }
     }
 }
+
+// MARK: - Panel reading: one answer (leave time), one sentence, two facts
+
+/// What the panel says under the ruler: one large leave time, one line on what it gets
+/// you, and two quiet facts. Built from the same sample the rows describe, so scrubbing
+/// the ruler moves the reading with it. Copy is plain words a commuter would say.
+public struct PanelReading: Equatable {
+    public enum Tone: Equatable { case plain, lit, orange, green }
+    public var caption: String
+    public var status: String
+    public var statusTone: Tone = .plain
+    public var statusDot = false
+    public var hero: String
+    public var heroDim = false
+    public var lead: String
+    public var value: String = ""
+    public var valueTone: Tone = .lit
+    public var tail: String = ""
+    public var subLeft: String
+    public var subRight: String
+    public var subRightTone: Tone = .plain
+    public var spoken: String { [caption, hero, lead + value + tail].filter { !$0.isEmpty }.joined(separator: ". ") }
+}
+
+extension RulerModel.PanelSnapshot {
+    private func clock(_ date: Date) -> String { RulerModel.time(date, calendar: calendar) }
+    private func minutes(_ seconds: TimeInterval) -> Int { Int((seconds / 60).rounded()) }
+
+    /// The reading for the committed or suggested sample, or a scrubbed preview `index`.
+    public func reading(previewIndex: Int? = nil) -> PanelReading {
+        let window = "\(clock(limits.earliest))–\(clock(limits.latest))"
+        let byLine = "BY \(clock(limits.homeBy))"
+        if state == .noRoute && undoStopAvailable {
+            return PanelReading(caption: "LEAVE BETWEEN", status: "", hero: window, heroDim: true,
+                                lead: "Reminders stopped for today. Undo to bring them back.", subLeft: "", subRight: "")
+        }
+        if state == .noRoute {
+            if readyForToday {
+                let passed = feedbackLabel == "EDIT JOURNEY TIMES"
+                return PanelReading(caption: "LEAVE BETWEEN", status: "", hero: window, heroDim: passed,
+                                    lead: passed ? "These times have passed today. Edit them to check again." : "Check drive times to see when to leave.", subLeft: wrapFact, subRight: "ARRIVE \(byLine)")
+            }
+            return PanelReading(caption: "", status: "", hero: "—", heroDim: true,
+                                lead: "Set your route to begin.", subLeft: "", subRight: "")
+        }
+        if state == .checking && !checkingKeepsEvidence || model == nil {
+            return PanelReading(caption: "LEAVE", status: "", hero: "––:––", heroDim: true,
+                                lead: isChecking ? "Asking Apple Maps about \(window)." : "No drive times yet.",
+                                subLeft: wrapFact, subRight: "ARRIVE \(byLine)")
+        }
+        guard let model = scrubModel ?? model else { return PanelReading(caption: "", status: "", hero: "", lead: "", subLeft: "", subRight: "") }
+        let index = previewIndex ?? model.suggestionIndex
+        guard model.samples.indices.contains(index) else { return PanelReading(caption: "", status: "", hero: "", lead: "", subLeft: "", subRight: "") }
+        let sample = model.samples[index]
+        let arrivalLimits = model.originalArrivalLimits ?? limits
+        let spare = arrivalLimits.homeBy.timeIntervalSince(sample.arrival)
+        let home = clock(sample.displayArrival)
+        let baseline = model.comparisonBaseline ?? model.samples.filter(limits.fits).min { $0.departure < $1.departure }
+            ?? model.samples.min { $0.departure < $1.departure }!
+        let saved = minutes(baseline.driving - sample.driving)
+        let effect = saved >= 8 ? ". Saves \(saved) min of driving." : saved <= -8 ? ". \(-saved) min more driving." : "."
+        let drive = "\(sample.displayDrivingMinutes) MIN DRIVE"
+        let wrap = sample.departure.addingTimeInterval(-limits.packing)
+        let spareText = spare >= 0 ? "\(minutes(spare)) MIN SPARE · \(byLine)" : "\(Int(ceil(-spare / 60))) MIN LATE · \(byLine)"
+        let wait = sample.departure.timeIntervalSince(now)
+        let inText = "IN \(Int(ceil(wait / 60))) MIN"
+        let previewing = previewIndex != nil && previewIndex != model.suggestionIndex
+        var r = PanelReading(caption: "LEAVE", status: wait > 0 ? inText : wait > -60 ? "NOW" : "PASSED",
+                             hero: clock(sample.departure), lead: "Arrive ", value: home, tail: effect,
+                             subLeft: limits.packing > 0 ? "WRAP UP \(clock(wrap))" : drive,
+                             subRight: spareText, subRightTone: spare >= 0 ? .plain : .orange)
+        if wait <= -60 { r.heroDim = true }
+        if spare < 0 { r.valueTone = .orange; r.tail = ", \(Int(ceil(-spare / 60))) min late." }
+        if previewing && !limits.fits(sample) { r.heroDim = true }
+
+        switch state {
+        case .noFit where !previewing:
+            r.caption = "LEAVE · EARLIEST"; r.status = ""
+            r.subLeft = drive; r.subRight = "NOTHING EARLIER"; r.subRightTone = .plain
+        case .paused, .stale:
+            r.heroDim = true; r.status = ""; r.valueTone = .plain
+            r.tail = ", as of \(clock(model.batch.checkedAt))."
+        case .checking where checkingKeepsEvidence:
+            r.heroDim = true; r.status = "CHECKING"; r.valueTone = .plain
+            r.tail = ", as of \(clock(model.batch.checkedAt))."
+        case .watching where !previewing && sample.departure == committedDeparture:
+            switch DepartureCuePhase.resolve(now: now, departure: sample.departure, packing: limits.packing,
+                                             preparationAlreadyUnderway: preparationAlreadyUnderway) {
+            case .waiting: break
+            case .wrappingUp:
+                r.status = "WRAP UP NOW"; r.statusTone = .orange; r.statusDot = true
+                r.lead = wait > 0 ? "\(inText.capitalized.replacingOccurrences(of: "Min", with: "min")). Arrive " : "Arrive "
+                r.tail = spare >= 0 ? "." : r.tail
+                r.subLeft = drive
+            case .leaveNow:
+                r.status = "NOW"; r.statusTone = .orange; r.statusDot = true; r.hero = "Now"
+                r.tail = spare >= 0 ? "." : r.tail
+                r.subLeft = drive
+            case .missed:
+                r.status = ""; r.heroDim = true; r.valueTone = .plain
+                r.lead = "Check again for a new time."; r.value = ""; r.tail = ""
+                r.subLeft = "CHECKED \(clock(model.batch.checkedAt))"; r.subRight = ""
+            }
+        default:
+            break
+        }
+        if state == .suggested, !previewing, wait <= 0, wait > -60 {
+            r.hero = "Now"; r.statusTone = .orange; r.statusDot = true
+            r.subLeft = limits.packing > 0 ? "NO TIME TO WRAP UP" : drive
+        }
+        return r
+    }
+
+    private var wrapFact: String { limits.packing > 0 ? "\(Int(ceil(limits.packing / 60))) MIN TO WRAP UP" : "" }
+
+    /// The header's right caption in plain words. News only.
+    public var panelHeaderRight: String {
+        if state == .noRoute && undoStopAvailable { return "STOPPED" }
+        if let feedbackLabel {
+            switch feedbackLabel {
+            case "+5M DOESN'T FIT": return "5 MIN LATER DOESN'T FIT"
+            case "EDIT JOURNEY TIMES": return "PASSED TODAY"
+            default: return feedbackLabel
+            }
+        }
+        switch state {
+        case .noRoute: return readyForToday ? "READY FOR TODAY" : "SETUP"
+        case .checking: return "CHECKING \(receivedCount)/\(expectedCount)"
+        case .suggested: return model.map { "CHECKED \(clock($0.batch.checkedAt))" } ?? ""
+        case .watching:
+            if alertsOff { return "ALERTS OFF" }
+            return phase == .missed ? "TIME PASSED" : "REMINDING YOU"
+        case .paused: return pauseLabel.map { $0.replacingOccurrences(of: "PAUSED · ", with: "") } ?? "PAUSED"
+        case .stale: return model.map { "CHECKED \(clock($0.batch.checkedAt))" } ?? "CHECK AGAIN"
+        case .noFit: return "LATE FOR \(clock(limits.homeBy))"
+        }
+    }
+    public enum HeaderTone: Equatable { case plain, lit, orange, green }
+    public var panelHeaderTone: HeaderTone {
+        if feedbackLabel != nil { return .lit }
+        switch state {
+        case .watching: return alertsOff || phase == .missed ? .orange : .green
+        case .noFit: return .orange
+        default: return .plain
+        }
+    }
+
+    /// The capsule's words. Logic keys off `capsule`; this is display only.
+    public func panelCapsule(for capsule: String) -> String {
+        if capsule.hasPrefix("WATCH ") { return "REMIND ME" }
+        if capsule.hasPrefix("REVIEW ") { return model.map { "REVIEW \(clock($0.suggestion.displayArrival)) ARRIVAL" } ?? "REVIEW" }
+        switch capsule {
+        case "CHECK TIMES": return "CHECK DRIVE TIMES"
+        case "COMPARING": return "COMPARING"
+        default: return capsule
+        }
+    }
+}
+
+/// The panel's fixed frame: ruler header, the reading, the footer.
+public enum PanelLayout {
+    public static let header: Double = 85, readingHeight: Double = 192, footer: Double = 60
+    public static let height: Double = header + readingHeight + footer
+}

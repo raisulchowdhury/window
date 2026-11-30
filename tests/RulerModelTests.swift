@@ -518,27 +518,28 @@ struct RulerModelTests {
                "paused snapshot retains actual commitment")
 
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let panelTop = 875 - 6 - PanelLayout.height  // directly under the menu bar, whatever the panel height
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
         for (buttonX, expectedX) in [(1000.0, 825.0), (1430.0, 1072.0), (0.0, 8.0)] {
             let placement = PanelPlacement.resolve(buttonFrame: CGRect(x: buttonX, y: 875, width: 10, height: 25),
                                                         screenFrame: screen, visibleFrame: visible)
-            expect(placement.path == .statusItem && placement.origin == CGPoint(x: expectedX, y: 468),
+            expect(placement.path == .statusItem && placement.origin == CGPoint(x: expectedX, y: panelTop),
                    "panel opens under button and clamps at screen edge \(buttonX)")
         }
         let missingWindow = PanelPlacement.resolve(buttonFrame: nil, screenFrame: nil, visibleFrame: visible)
-        expect(missingWindow.path == .fallback && missingWindow.origin == CGPoint(x: 1072, y: 468),
+        expect(missingWindow.path == .fallback && missingWindow.origin == CGPoint(x: 1072, y: panelTop),
                "only missing button window uses visible-frame fallback")
         let unplacedButton = PanelPlacement.resolve(buttonFrame: CGRect(x: 0, y: 0, width: 20, height: 25),
             screenFrame: screen, visibleFrame: visible)
-        expect(unplacedButton.path == .fallback && unplacedButton.origin == CGPoint(x: 1072, y: 468),
+        expect(unplacedButton.path == .fallback && unplacedButton.origin == CGPoint(x: 1072, y: panelTop),
                "a status item without its menu-bar coordinates cannot put first-run setup below the display")
         let convertedButton = PanelPlacement.resolve(buttonFrame: CGRect(x: 1000, y: 875, width: 10, height: 25),
             screenFrame: nil, visibleFrame: visible)
-        expect(convertedButton.path == .statusItem && convertedButton.origin.y == 468,
+        expect(convertedButton.path == .statusItem && convertedButton.origin.y == panelTop,
                "converted window frame anchors panel even when screen metadata is unavailable")
         let secondary = PanelPlacement.resolve(buttonFrame: CGRect(x: -700, y: 500, width: 20, height: 25),
             screenFrame: CGRect(x: -1440, y: -375, width: 1440, height: 900), visibleFrame: CGRect(x: -1440, y: -375, width: 1440, height: 875))
-        expect(secondary.path == .statusItem && secondary.origin == CGPoint(x: -870, y: 93), "placement handles secondary screen origins")
+        expect(secondary.path == .statusItem && secondary.origin == CGPoint(x: -870, y: 500 - 6 - PanelLayout.height), "placement handles secondary screen origins")
         // Eight points of air on the left and right of the visible frame, wherever the button is.
         for frame in [visible, CGRect(x: -1440, y: -375, width: 1440, height: 875), CGRect(x: 80, y: 0, width: 1360, height: 875)] {
             for buttonX in stride(from: frame.minX - 40, through: frame.maxX + 40, by: 20) {

@@ -54,7 +54,7 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         panel.isFloatingPanel = true
         panel.onClose = { [weak self] in self?.closePanel() }
         panel.appearance = NSAppearance(named: .darkAqua)
-        panel.setContentSize(NSSize(width: 360 + 2 * shadowInset, height: 401 + shadowInset))
+        panel.setContentSize(NSSize(width: 360 + 2 * shadowInset, height: PanelLayout.height + shadowInset))
         #if DEBUG
         if let flag = CommandLine.arguments.firstIndex(of: "--fixture"),
            CommandLine.arguments.indices.contains(flag + 1) {
@@ -164,7 +164,7 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, !self.trackingMenu, !self.controller.requestingAlertPermission else { return event }
             let point = NSEvent.mouseLocation
-            let contentFrame = NSRect(x: self.panel.frame.minX + self.shadowInset, y: self.panel.frame.minY + self.shadowInset, width: 360, height: 401)
+            let contentFrame = NSRect(x: self.panel.frame.minX + self.shadowInset, y: self.panel.frame.minY + self.shadowInset, width: 360, height: PanelLayout.height)
             let statusFrame = self.statusItem?.button?.window?.frame
             if !contentFrame.contains(point) && statusFrame?.contains(point) != true {
                 self.closePanel()
@@ -191,7 +191,7 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         }
         .shadow(color: .black.opacity(0.5), radius: 48, x: 0, y: 24)
         .padding([.horizontal, .bottom], shadowInset)
-        .frame(width: 360 + 2 * shadowInset, height: 401 + shadowInset, alignment: .top))
+        .frame(width: 360 + 2 * shadowInset, height: PanelLayout.height + shadowInset, alignment: .top))
     }
 
     private func syncLiveState() {
@@ -247,7 +247,7 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         defer { trackingMenu = false }
         // Open just under the gear (36 pt circle, 12 pt in from the footer's left and bottom edges).
         guard let content = panel.contentView else { return }
-        let gearBottom: CGFloat = content.isFlipped ? 401 - 12 : shadowInset + 12
+        let gearBottom: CGFloat = content.isFlipped ? PanelLayout.height - 12 : shadowInset + 12
         let below = NSPoint(x: shadowInset + 12, y: content.isFlipped ? gearBottom + 4 : gearBottom - 4)
         menu.popUp(positioning: nil, at: below, in: content)
     }

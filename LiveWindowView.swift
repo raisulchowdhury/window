@@ -979,6 +979,7 @@ struct LiveRouteEditor: View {
     private var palette: Palette { reading.palette }
     @Binding var journey: SavedJourney
     @StateObject private var search = PlaceSearch()
+    @StateObject private var locator = CurrentPlaceLocator()
     @JourneyViewState private var draft: SavedJourney
     @JourneyViewState private var query = ""
     @JourneyViewState private var origin = true
@@ -1011,6 +1012,14 @@ struct LiveRouteEditor: View {
     }
     private func select(_ place: SavedPlace) {
         guard !search.busy, search.results.contains(where: { $0 == place }) else { return }
+        assign(place)
+    }
+    /// One tap fills the place being edited with where the Mac is now.
+    private func useCurrentLocation() {
+        clearSearch(); query = ""
+        locator.locate { found in self.assign(found) }
+    }
+    private func assign(_ place: SavedPlace) {
         if origin { draft.origin = place; origin = false }
         else { draft.destination = place }
         clearSearch(); query = ""
@@ -1046,6 +1055,7 @@ struct LiveRouteEditor: View {
                     .accessibilityLabel("\(title). \(place?.name ?? "Not selected"). \(place.flatMap(Self.shownAddress) ?? "")")
                     .accessibilityValue("Editing this place")
                 searchRow
+                if !hasQuery { currentLocationRow }
             }
             .padding(10 * scale).frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.fieldHover, in: card)
@@ -1092,6 +1102,23 @@ struct LiveRouteEditor: View {
         }
         .windowFieldChrome(focused: focus == .query, onCard: true)
     }
+    private var currentLocationRow: some View {
+        Button { useCurrentLocation() } label: {
+            HStack(spacing: 8 * scale) {
+                if locator.busy { ProgressView().controlSize(.small) }
+                else { Image(systemName: "location.fill").foregroundStyle(palette.accent) }
+                Text(locator.busy ? "Finding your location…" : "Use current location").fontWeight(.medium)
+                Spacer(minLength: 0)
+            }.padding(.vertical, 6 * scale).padding(.horizontal, 8 * scale).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(WindowRowButton(palette: palette))
+        .disabled(locator.busy)
+        .accessibilityLabel(origin ? "Use current location as the starting place" : "Use current location as the destination")
+    }
+    /// A city or region is a centroid, not a door: say so before it becomes an endpoint.
+    private static func isArea(_ place: SavedPlace) -> Bool { !place.address.contains(where: \.isNumber) }
+
     /// Rows shown under the places: suggestions while typing, then Maps results.
     private var listedCount: Int { search.results.count + (search.results.isEmpty && hasQuery && !search.busy ? search.suggestions.count : 0) }
     var body: some View {
@@ -1102,6 +1129,10 @@ struct LiveRouteEditor: View {
                 endpoint("To", place: draft.destination, isOrigin: false)
             }
             if search.busy { ProgressView("Searching Apple Maps…").controlSize(.small) }
+            if let error = locator.error {
+                Text(error).font(WindowType.font(.caption, scale: scale)).foregroundStyle(palette.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let error = search.error {
                 Text(error).font(WindowType.font(.caption, scale: scale)).foregroundStyle(palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1138,7 +1169,8 @@ struct LiveRouteEditor: View {
                                 Button { select(place) } label: {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(place.name).fontWeight(.medium)
-                                        Text(place.address).font(WindowType.font(.caption, scale: scale)).foregroundStyle(palette.muted)
+                                        Text(Self.isArea(place) ? "\(place.address) · whole area, times use its center" : place.address)
+                                            .font(WindowType.font(.caption, scale: scale)).foregroundStyle(palette.muted)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }.buttonStyle(WindowRowButton(palette: palette, selected: selectedResult == place.id))
@@ -1177,7 +1209,7 @@ struct LiveRouteEditor: View {
                 if let selectedResult, ids.contains(selectedResult) { return }
                 selectedResult = ids.first
             }
-            .onDisappear { clearSearch() }
+            .onDisappear { clearSearch(); locator.cancel() }
     }
 }
 

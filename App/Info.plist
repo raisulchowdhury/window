@@ -29,6 +29,10 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Window uses your location once, when you ask, to fill in a place on your route.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Window uses your location once, when you ask, to fill in a place on your route.</string>
 	<key>WindowAppGroup</key>
 	<string>$(DEVELOPMENT_TEAM).window.shared</string>
 </dict>
