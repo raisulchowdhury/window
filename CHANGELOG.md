@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 (2026-11-30)
+
+See what waiting gets you.
+
+### Changed
+
+- Under the leave time, the panel now shows two departures side by side: when you could leave, how long each drive takes and when each arrives. The one Window suggests is lit, and its drive carries the difference in green, like "31 min drive −10 MIN". You can see the whole trade: leave 20 minutes later, arrive 10 minutes later, drive 10 minutes less.
+- When leaving at the start of your window is best, the same rows show it against the best later time, so you can see that waiting would only add driving.
+- Wording is honest about arrival: "10 min less in the car" instead of "saves 10 min", because you arrive later.
+
 ## 1.1.0 (2026-11-30)
 
 A clearer panel, and your current location in one click.

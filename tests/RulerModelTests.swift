@@ -337,6 +337,7 @@ struct RulerModelTests {
         checks += PanelFadeTests.run()
         checks += PanelMotionTests.run()
         scrubInteractions(model)
+        panelCompareRows()
         panelSnapshots()
         calendarEdges()
         print("PASS: \(checks) ruler model assertions.")
@@ -399,6 +400,25 @@ struct RulerModelTests {
                "Departure 17:30, suggested. 31 minutes driving, arrive around 18:01.", "VoiceOver value matches section 3")
         scrub.send(.step(1), model: model)
         expect(scrub.accessibilityValue(in: model, now: model.batch.checkedAt).hasPrefix("Departure 17:35. 30 minutes driving"), "VoiceOver adjusts actual samples")
+    }
+
+    static func panelCompareRows() {
+        let fixtures = Dictionary(uniqueKeysWithValues: PanelFixtures.all.map { ($0.name, $0.snapshot) })
+        let suggested = fixtures["suggested"]!.reading()
+        expect(suggested.compare.map(\.time) == ["17:10", "17:30"], "the suggestion is weighed against the earliest time that fits, in time order")
+        expect(suggested.compare.last?.lit == true && suggested.compare.first?.lit == false, "only the chosen departure is lit")
+        expect(suggested.compare.last?.chip == "\u{2212}10 MIN" && suggested.compare.last?.chipTone == .green, "the saving is a green chip on the chosen row")
+        expect(suggested.compare.allSatisfy { $0.arrive.hasPrefix("arrive ") }, "both rows say when you arrive, so the later arrival is visible")
+        expect(suggested.spoken.contains("10 min less in the car"), "VoiceOver hears the saving")
+        let start = fixtures["suggested"]!.reading(previewIndex: 0)
+        expect(start.compare.first?.chip.hasPrefix("+") == true && start.compare.last?.chip == "", "previewing a longer drive marks the chosen row +N, never green, and only the chosen row carries a chip")
+        let times = suggested.compare.map(\.time)
+        expect(times.count == 2 && times[0] != times[1], "rows compare two distinct departures")
+        expect(fixtures["watching-waiting"]!.reading().compare.count == 2, "waiting on a watch keeps the comparison")
+        for name in ["wrap-up-now", "leave-now", "missed", "paused", "stale", "no-departure-fits", "checking-5-of-7", "no-journey"] {
+            expect(fixtures[name]!.reading().compare.isEmpty, "\(name) says one thing, no comparison rows")
+        }
+        expect(!(fixtures["suggested"]!.reading().lead + fixtures["suggested"]!.reading().tail).contains("Saves"), "no 'saves' claim: you arrive later, you drive less")
     }
 
     static func panelSnapshots() {

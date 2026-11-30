@@ -3,7 +3,7 @@
 Window is a Mac menu bar app for the drive home. You tell it when you can leave, when you need to arrive and how long you need to wrap up. It asks Apple Maps how long the drive takes at several departure times in that window and suggests when to leave. Once you pick a time, it watches traffic and tells you when to wrap up and when to go.
 
 <p>
-  <img src="docs/screenshots/panel.png" width="360" alt="The Window panel: leave at 17:30, arrive 18:01, saves 10 minutes of driving, with a Remind me button">
+  <img src="docs/screenshots/panel.png" width="360" alt="The Window panel: leave at 17:30. Leaving at 17:10 is a 41 minute drive, arriving 17:51; leaving at 17:30 is 31 minutes, arriving 18:01, 10 minutes less in the car">
   <img src="docs/screenshots/journey.png" width="360" alt="The journey editor with From, To, earliest and latest leave, arrive by and wrap-up time">
 </p>
 <p>
@@ -34,7 +34,7 @@ So Window only asks you to wait when waiting saves real driving, and it doesn't 
 
 Download Window from the [Window website](https://raisul.xyz/window) or the [latest release](https://github.com/raisulchowdhury/window/releases/latest), unzip it and move it to Applications. This version isn't notarized by Apple, so the first time you open it macOS shows a warning, and you allow it once in System Settings > Privacy & Security > Open Anyway.
 
-[INSTALL.md](INSTALL.md) walks through every step, explains the warning, and shows how to check the download's SHA-256 checksum and how to uninstall. The SHA-256 of `Window-1.1.0.zip` is `64df954d22c960bb2d8b26dd4db344b18293f6fe63eb0f8bc4338510dc1041cc`.
+[INSTALL.md](INSTALL.md) walks through every step, explains the warning, and shows how to check the download's SHA-256 checksum and how to uninstall. The SHA-256 of `Window-1.1.1.zip` is `8bc5aa1bb291fe56be5fa813c7891543f48fcafac2209f19218d76da64a2fdf3`.
 
 To make the same download yourself, run `zsh scripts/package-download.sh` on a Mac with Xcode. It builds a Release app signed ad hoc (no Apple account needed) and writes `dist/Window-<version>.zip` with a `.sha256` file next to it.
 

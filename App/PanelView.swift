@@ -537,6 +537,27 @@ struct PanelView: View {
     private func ink(_ tone: PanelReading.Tone) -> Color {
         switch tone { case .plain: labelInk; case .lit: Ink.text; case .orange: Ink.orange; case .green: Ink.green }
     }
+    /// Two departures, the chosen one lit: time, drive, arrival, and what it changes.
+    private func compareRows(_ rows: [PanelReading.CompareRow]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(rows, id: \.time) { row in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(row.time).font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(0.4)
+                        .foregroundStyle(row.lit ? Ink.text : labelInk).frame(width: 38, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(row.drive)
+                        if !row.chip.isEmpty {
+                            Text(row.chip).font(.system(size: 11, weight: row.chipTone == .green ? .semibold : .medium, design: .monospaced))
+                                .tracking(0.3).foregroundStyle(row.chipTone == .green ? Ink.green : labelInk)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Text(row.arrive)
+                }
+                .font(.system(size: 15, weight: .regular)).tracking(-0.1).monospacedDigit()
+                .foregroundStyle(row.lit ? Ink.text : dimInk).lineLimit(1).frame(height: 20)
+            }
+        }.frame(width: 336, alignment: .leading)
+    }
     private var readingView: some View {
         let r = reading
         let animate = !preview && effectiveCause != .opened && effectiveCause != .clockTick
@@ -553,12 +574,16 @@ struct PanelView: View {
                 .foregroundStyle(r.heroDim ? dimInk : Ink.text)
                 .frame(height: 56, alignment: .leading).offset(y: 37)
                 .animation(preview ? nil : PanelMotion.dimAnimation, value: r.heroDim)
-            (Text(r.lead).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55))
-             + Text(r.value).foregroundStyle(r.valueTone == .orange ? Ink.orange : r.heroDim ? dimInk : Ink.text)
-             + Text(r.tail).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55)))
-                .font(.system(size: 15, weight: .regular)).tracking(-0.1).monospacedDigit()
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                .frame(width: 336, alignment: .leading).offset(y: 101)
+            if r.compare.isEmpty {
+                (Text(r.lead).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55))
+                 + Text(r.value).foregroundStyle(r.valueTone == .orange ? Ink.orange : r.heroDim ? dimInk : Ink.text)
+                 + Text(r.tail).foregroundStyle(Color(hex: 0xF2F2F7).opacity(0.55)))
+                    .font(.system(size: 15, weight: .regular)).tracking(-0.1).monospacedDigit()
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 336, alignment: .leading).offset(y: 101)
+            } else {
+                compareRows(r.compare).offset(y: 100)
+            }
             HStack(spacing: 6) {
                 mono(r.subLeft)
                 Spacer(minLength: 0)

@@ -26,21 +26,38 @@
   // Baseline for "saves": the earliest departure that fits.
   var BASELINE = S.filter(fits)[0];
 
+  // Two departures side by side, as PanelSnapshot.compareRows: the chosen one lit,
+  // weighed against the earliest that fits, or, at that earliest, the shortest other.
+  function rowsFor(i) {
+    var c = S[i];
+    if (!fits(c)) return [];
+    var o = c === BASELINE || Math.abs(BASELINE[0] - c[0]) < 5 ? S.filter(function (s) { return Math.abs(s[0] - c[0]) >= 5 && fits(s); })
+      .reduce(function (a, s) { return !a || s[1] < a[1] ? s : a; }, null) : BASELINE;
+    if (!o) return [];
+    var diff = c[1] - o[1];
+    function row(s, lit) { return { t: fmt(s[0]), d: s[1] + ' min drive', a: 'arrive ' + fmt(s[0] + s[1]), chip: '', green: false, lit: lit }; }
+    var me = row(c, true), them = row(o, false);
+    me.chip = diff < 0 ? '\u2212' + (-diff) + ' MIN' : diff > 0 ? '+' + diff + ' MIN' : 'SAME'; me.green = diff < 0;
+    return o[0] < c[0] ? [them, me] : [me, them];
+  }
+
   function readingFor(i) {
     var d = S[i][0], drive = S[i][1], arrive = d + drive, spare = HB - arrive;
     var saved = BASELINE[1] - drive;
-    var tail = saved >= 8 ? '. Saves ' + saved + ' min of driving.' : saved <= -8 ? '. ' + (-saved) + ' min more driving.' : '.';
+    var tail = saved >= 8 ? '. ' + saved + ' min less in the car.' : saved <= -8 ? '. ' + (-saved) + ' min more in the car.' : '.';
     return {
       status: 'IN ' + (d - NOW) + ' MIN', hero: fmt(d), value: fmt(arrive), tail: tail,
-      dim: i !== SUG && !fits(S[i]),
+      dim: i !== SUG && !fits(S[i]), rows: rowsFor(i),
       subLeft: 'WRAP UP ' + fmt(d - PACK),
-      subRight: (spare >= 0 ? spare + ' MIN SPARE' : (-spare) + ' MIN LATE') + ' · BY ' + fmt(HB)
+      subRight: (spare >= 0 ? spare + ' MIN SPARE' : (-spare) + ' MIN LATE') + ' \u00B7 BY ' + fmt(HB)
     };
   }
 
   function summary(i) {
     var d = S[i][0], drive = S[i][1];
+    var saved = BASELINE[1] - drive;
     return 'Leave at ' + fmt(d) + ', ' + drive + ' minute drive, arrive ' + fmt(d + drive) +
+      (d !== BASELINE[0] && saved > 0 ? ', ' + saved + ' minutes less in the car than at ' + fmt(BASELINE[0]) : '') +
       (i === SUG ? '. This is the suggested time.' : '.');
   }
 
@@ -105,10 +122,11 @@
 
     var read = el('div', 'wp-read');
     read.innerHTML = '<div class="wp-line wp-l1"><span>LEAVE</span><span class="wp-status"></span></div>' +
-      '<div class="wp-hero"></div><div class="wp-sentence">Arrive <b></b><span class="wp-tail"></span></div>' +
+      '<div class="wp-hero"></div><div class="wp-sentence">Arrive <b></b><span class="wp-tail"></span></div><div class="wp-rows"></div>' +
       '<div class="wp-line wp-l2"><span class="wp-subl"></span><span class="wp-subr"></span></div>';
     root.appendChild(read);
     var q = function (s) { return read.querySelector(s); };
+    var rowsEl = q('.wp-rows'), sentEl = q('.wp-sentence');
     var o = { status: q('.wp-status'), hero: q('.wp-hero'), value: q('.wp-sentence b'), tail: q('.wp-tail'), subl: q('.wp-subl'), subr: q('.wp-subr') };
 
     var foot = el('div', 'wp-foot');
@@ -157,6 +175,11 @@
       var r = readingFor(index);
       o.status.textContent = r.status; o.hero.textContent = r.hero; o.value.textContent = r.value; o.tail.textContent = r.tail;
       o.subl.textContent = r.subLeft; o.subr.textContent = r.subRight;
+      sentEl.hidden = r.rows.length > 0;
+      rowsEl.innerHTML = r.rows.map(function (w) {
+        return '<div class="wp-crow' + (w.lit ? ' wp-lit' : '') + '"><span class="wp-ct">' + w.t + '</span><span class="wp-cd">' + w.d +
+          (w.chip ? '<span class="wp-chip' + (w.green ? ' wp-green' : '') + '">' + w.chip + '</span>' : '') + '</span><span>' + w.a + '</span></div>';
+      }).join('');
       o.hero.classList.toggle('wp-heroDim', r.dim); read.classList.toggle('wp-heroDimRow', r.dim);
       remind.classList.toggle('wp-off', !fits(S[index]));
       earlierBtn.hidden = index !== SUG; scope.hidden = index === SUG;

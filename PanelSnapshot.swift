@@ -314,7 +314,22 @@ public struct PanelReading: Equatable {
     public var subLeft: String
     public var subRight: String
     public var subRightTone: Tone = .plain
-    public var spoken: String { [caption, hero, lead + value + tail].filter { !$0.isEmpty }.joined(separator: ". ") }
+    /// Two departures side by side (the chosen one lit), so the trade reads at a glance.
+    /// Empty when the plain sentence says it better.
+    public var compare: [CompareRow] = []
+    public struct CompareRow: Equatable {
+        public var time: String, drive: String, arrive: String, chip: String
+        public var chipTone: Tone = .plain
+        public var lit = false
+        public var spokenChip: String = ""
+    }
+    public var spoken: String {
+        guard !compare.isEmpty else { return [caption, hero, lead + value + tail].filter { !$0.isEmpty }.joined(separator: ". ") }
+        let rows = compare.map { row in
+            ["Leaving at \(row.time)", row.drive, row.arrive, row.spokenChip].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        return ([caption, hero] + rows).filter { !$0.isEmpty }.joined(separator: ". ")
+    }
 }
 
 extension RulerModel.PanelSnapshot {
@@ -353,7 +368,7 @@ extension RulerModel.PanelSnapshot {
         let baseline = model.comparisonBaseline ?? model.samples.filter(limits.fits).min { $0.departure < $1.departure }
             ?? model.samples.min { $0.departure < $1.departure }!
         let saved = minutes(baseline.driving - sample.driving)
-        let effect = saved >= 8 ? ". Saves \(saved) min of driving." : saved <= -8 ? ". \(-saved) min more driving." : "."
+        let effect = saved >= 8 ? ". \(saved) min less in the car." : saved <= -8 ? ". \(-saved) min more in the car." : "."
         let drive = "\(sample.displayDrivingMinutes) MIN DRIVE"
         let wrap = sample.departure.addingTimeInterval(-limits.packing)
         let spareText = spare >= 0 ? "\(minutes(spare)) MIN SPARE · \(byLine)" : "\(Int(ceil(-spare / 60))) MIN LATE · \(byLine)"
@@ -368,6 +383,8 @@ extension RulerModel.PanelSnapshot {
         if spare < 0 { r.valueTone = .orange; r.tail = ", \(Int(ceil(-spare / 60))) min late." }
         if previewing && !limits.fits(sample) { r.heroDim = true }
 
+        // Rows only where the person is still choosing or waiting, and the time fits.
+        var compares = state == .suggested || state == .watching && previewing
         switch state {
         case .noFit where !previewing:
             r.caption = "LEAVE · EARLIEST"; r.status = ""
@@ -381,7 +398,7 @@ extension RulerModel.PanelSnapshot {
         case .watching where !previewing && sample.departure == committedDeparture:
             switch DepartureCuePhase.resolve(now: now, departure: sample.departure, packing: limits.packing,
                                              preparationAlreadyUnderway: preparationAlreadyUnderway) {
-            case .waiting: break
+            case .waiting: compares = true
             case .wrappingUp:
                 r.status = "WRAP UP NOW"; r.statusTone = .orange; r.statusDot = true
                 r.lead = wait > 0 ? "\(inText.capitalized.replacingOccurrences(of: "Min", with: "min")). Arrive " : "Arrive "
@@ -402,8 +419,45 @@ extension RulerModel.PanelSnapshot {
         if state == .suggested, !previewing, wait <= 0, wait > -60 {
             r.hero = "Now"; r.statusTone = .orange; r.statusDot = true
             r.subLeft = limits.packing > 0 ? "NO TIME TO WRAP UP" : drive
+            compares = false
+        }
+        if compares, spare >= 0, limits.fits(sample) {
+            r.compare = compareRows(sample: sample, baseline: baseline, model: model)
         }
         return r
+    }
+
+    /// The chosen departure next to the one it is weighed against: the earliest that fits,
+    /// or, when the chosen one is that earliest, the shortest other drive that fits.
+    private func compareRows(sample: DepartureEstimate, baseline: DepartureEstimate, model: RulerModel) -> [PanelReading.CompareRow] {
+        func row(_ s: DepartureEstimate, lit: Bool) -> PanelReading.CompareRow {
+            PanelReading.CompareRow(time: clock(s.departure), drive: "\(s.displayDrivingMinutes) min drive",
+                                    arrive: "arrive \(clock(s.displayArrival))", chip: "", lit: lit)
+        }
+        // Only departures far enough apart to be a real choice (5 min or more).
+        let apart = { (s: DepartureEstimate) in abs(s.departure.timeIntervalSince(sample.departure)) >= 300 }
+        let other: DepartureEstimate
+        if sample.departure != baseline.departure, apart(baseline) {
+            other = baseline
+        } else {
+            let rest = model.samples.filter { apart($0) && limits.fits($0) && $0.departure >= baseline.departure }
+            guard let best = rest.min(by: { $0.driving == $1.driving ? $0.departure < $1.departure : $0.driving < $1.driving }) else { return [] }
+            other = best
+        }
+        var chosen = row(sample, lit: true), compared = row(other, lit: false)
+        // One rule: the chosen row carries its drive against the other's; green when shorter.
+        let diff = sample.displayDrivingMinutes - other.displayDrivingMinutes
+        compared.chip = ""
+        if diff < 0 {
+            chosen.chip = "\u{2212}\(-diff) MIN"; chosen.chipTone = .green
+            chosen.spokenChip = "\(-diff) min less in the car than at \(clock(other.departure))"
+        } else if diff > 0 {
+            chosen.chip = "+\(diff) MIN"
+            chosen.spokenChip = "\(diff) min more in the car than at \(clock(other.departure))"
+        } else {
+            chosen.chip = "SAME"; chosen.spokenChip = "the same drive as at \(clock(other.departure))"
+        }
+        return other.departure < sample.departure ? [compared, chosen] : [chosen, compared]
     }
 
     private var wrapFact: String { limits.packing > 0 ? "\(Int(ceil(limits.packing / 60))) MIN TO WRAP UP" : "" }

@@ -6,7 +6,7 @@ You need a Mac with macOS 26 or later.
 
 ## 1. Download
 
-Download the Window zip file from the [Window website](https://raisul.xyz/window) or the [latest release on GitHub](https://github.com/raisulchowdhury/window/releases/latest). It's named like `Window-1.1.0.zip`.
+Download the Window zip file from the [Window website](https://raisul.xyz/window) or the [latest release on GitHub](https://github.com/raisulchowdhury/window/releases/latest). It's named like `Window-1.1.1.zip`.
 
 If you want to check the file (step 6), keep the zip. Safari unzips downloads by itself and then removes the zip. To keep it, turn off Safari > Settings > General > Open "safe" files after downloading before you download.
 
@@ -45,24 +45,24 @@ Only download Window from the Window website or its GitHub releases page, and ch
 
 ## 6. Check the download (optional)
 
-The GitHub release has a SHA-256 checksum next to the download, in the file [`Window-1.1.0.zip.sha256`](https://github.com/raisulchowdhury/window/releases/latest/download/Window-1.1.0.zip.sha256). It's a fingerprint of the file. If yours matches, you have the exact file that was published.
+The GitHub release has a SHA-256 checksum next to the download, in the file [`Window-1.1.1.zip.sha256`](https://github.com/raisulchowdhury/window/releases/latest/download/Window-1.1.1.zip.sha256). It's a fingerprint of the file. If yours matches, you have the exact file that was published.
 
 Open Terminal (in Applications > Utilities) and run:
 
 ```sh
 cd ~/Downloads
-shasum -a 256 Window-1.1.0.zip
+shasum -a 256 Window-1.1.1.zip
 ```
 
-Use your file's real name. Compare the long code it prints with the one in `Window-1.1.0.zip.sha256`. They must match exactly.
+Use your file's real name. Compare the long code it prints with the one in `Window-1.1.1.zip.sha256`. They must match exactly.
 
-If you also downloaded `Window-1.1.0.zip.sha256` into the same folder, this checks it for you:
+If you also downloaded `Window-1.1.1.zip.sha256` into the same folder, this checks it for you:
 
 ```sh
-shasum -a 256 -c Window-1.1.0.zip.sha256
+shasum -a 256 -c Window-1.1.1.zip.sha256
 ```
 
-It prints `Window-1.1.0.zip: OK` when the file matches. If it doesn't match, delete the zip and don't open the app.
+It prints `Window-1.1.1.zip: OK` when the file matches. If it doesn't match, delete the zip and don't open the app.
 
 ## What the download doesn't include
 
